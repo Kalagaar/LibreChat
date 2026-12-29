@@ -91,10 +91,10 @@ function decimalTotal() {
       const [base, exponent = '0'] = String(n).split('e');
       const decimals = (base.split('.')[1]?.length ?? 0) - Number(exponent);
       if (decimals > scale) {
-        units *= BigInt(10) ** BigInt(decimals - scale);
+        units *= BigInt('1' + '0'.repeat(decimals - scale));
         scale = decimals;
       }
-      units += BigInt(base.replace('.', '')) * BigInt(10) ** BigInt(scale - decimals);
+      units += BigInt(base.replace('.', '') + '0'.repeat(scale - decimals));
     },
     value() {
       const result = Number(String(units) + 'e-' + scale);
