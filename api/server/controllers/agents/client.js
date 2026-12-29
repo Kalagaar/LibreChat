@@ -2325,6 +2325,7 @@ class AgentClient extends BaseClient {
       requested: this.options.currentRequestAttachments,
     });
     this.turnSharedAttachmentFiles = sharedAttachmentFiles;
+    this.options.tableReader?.admit(sharedAttachmentFiles);
     this.turnAggregateOnlyAttachmentFiles = retainedHistoricalFileContexts;
     this.turnScopedAttachmentsByAgentId = scopedAttachmentMap;
     this.turnAttachmentEndpointsByAgentId = endpointsByAgentId;
@@ -5008,6 +5009,7 @@ class AgentClient extends BaseClient {
         endpointsByAgentId: resumeEndpointsByAgentId,
       });
       this.turnSharedAttachmentFiles = resumeSharedFiles;
+      this.options.tableReader?.admit(resumeSharedFiles);
       this.turnAggregateOnlyAttachmentFiles = [];
       this.turnScopedAttachmentsByAgentId = resumeScopedAttachmentMap;
       this.turnAttachmentEndpointsByAgentId = resumeEndpointsByAgentId;

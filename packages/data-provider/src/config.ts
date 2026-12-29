@@ -2444,6 +2444,8 @@ export type RegistrationBootstrap = z.input<typeof registrationBootstrapSchema>;
 
 export const spreadsheetParsingSchema = z
   .object({
+    /** Offer bounded, read-only queries for inferred text spreadsheets in interactive chat. */
+    tabularReaderEndpoints: z.array(z.string().min(1)).min(1).optional(),
     timeoutMs: z.number().int().min(100).max(60_000).default(5000),
     maxConcurrent: z.number().int().min(1).max(8).default(2),
   })

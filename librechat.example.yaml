@@ -2553,6 +2553,11 @@ endpoints:
 # Maximum files per trash or restore request (1-1000).
 # fileTrashBatchSize: 100
 
+# Optional read-only XLSX/CSV queries for tool-capable chat endpoints.
+# Use the actual endpoint names. Explicit delivery choices and Run Code take priority.
+# spreadsheetParsing:
+#   tabularReaderEndpoints: ["openAI"]
+
 # fileConfig:
 #   # Needed before files in File Search or the Code Interpreter can be deleted, and before the
 #   # accounts that own them can be. Off by default. Read "Deleting files from File Search and the

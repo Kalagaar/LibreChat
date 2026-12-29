@@ -2,6 +2,7 @@ const { logger } = require('@librechat/data-schemas');
 const { createContentAggregator } = require('@librechat/agents');
 const {
   createMarketplaceAwareAgentLoader,
+  createChatTableReader,
   agentSigningKeys,
   createSessionReadTools,
   createSessionSend,
@@ -179,6 +180,13 @@ const initializeClientWithProvider = async ({
     getRoleByName: db.getRoleByName,
   };
 
+  const tableReader = createChatTableReader({
+    req,
+    signal,
+    unattended: runContext?.source != null || runContext?.unattended === true,
+    getFiles: db.getFiles,
+    getStrategyFunctions,
+  });
   const {
     sender,
     runFiles,
@@ -217,6 +225,7 @@ const initializeClientWithProvider = async ({
     {
       db,
       tools: {
+        tableReader,
         createArtifactToolEnd: (queueGeneratedFile) =>
           createToolEndCallback({
             req,
@@ -332,7 +341,7 @@ const initializeClientWithProvider = async ({
           getRoleByName: db.getRoleByName,
         }),
       resolveLinkedInstructions: getLinkedInstructionsResolver(),
-      initializeAgent: (params) => initializeAgent({ ...params, req }, agentDeps),
+      initializeAgent: (params) => initializeAgent({ ...params, req, tableReader }, agentDeps),
       validateAgentModel: (agent) =>
         validateAgentModel({
           agent,
@@ -451,6 +460,7 @@ const initializeClientWithProvider = async ({
     primeInvokedSkills,
     invokedSkillIdentities,
     agent: primaryConfig,
+    tableReader,
     spec: endpointOption.spec,
     traceContext: { modelLabel: endpointOption.model_parameters?.modelLabel },
     iconURL: endpointOption.iconURL,

@@ -5,6 +5,7 @@ import { spreadsheetParsingSchema } from 'librechat-data-provider';
 import type { SpreadsheetParsing } from 'librechat-data-provider';
 import type { ChildProcess } from 'node:child_process';
 import type { SpreadsheetReply } from './spreadsheet-worker';
+import type { TableJob } from './tableQuery';
 import { SPREADSHEET_LIMITS, SpreadsheetLimitError } from './workbook';
 import { SpreadsheetBusyError } from '../upload/errors';
 import { childEnv } from '../../utils/childEnv';
@@ -12,9 +13,14 @@ import { childEnv } from '../../utils/childEnv';
 /** No queue or in-process fallback: read() shares neither the API heap nor its event loop. */
 export function createSpreadsheetParser(
   workerPath: string,
-): (filePath: string, configured?: Partial<SpreadsheetParsing>) => Promise<string> {
+): (
+  filePath: string | TableJob,
+  configured?: Partial<SpreadsheetParsing>,
+  signal?: AbortSignal,
+) => Promise<string> {
   let active = 0;
-  return async (filePath, configured): Promise<string> => {
+  return async (filePath, configured, signal): Promise<string> => {
+    signal?.throwIfAborted();
     const parsed = spreadsheetParsingSchema.safeParse(configured ?? {});
     if (!parsed.success) throw new Error('Spreadsheet processing configuration is invalid.');
     const limits = parsed.data;
@@ -26,7 +32,7 @@ export function createSpreadsheetParser(
       const deadline = performance.now() + limits.timeoutMs;
       let worker: ChildProcess;
       try {
-        worker = fork(workerPath, [filePath], {
+        worker = fork(workerPath, typeof filePath === 'string' ? [filePath] : [], {
           // Worker-thread resourceLimits are overridden by the parent's V8 flags.
           execArgv: [
             `--max-old-space-size=${SPREADSHEET_LIMITS.heapMb}`,
@@ -47,6 +53,7 @@ export function createSpreadsheetParser(
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          signal?.removeEventListener('abort', failed);
           // Kill even synchronous parser stalls. Hold admission until the process is reaped.
           worker.kill('SIGKILL');
           await closed;
@@ -64,6 +71,7 @@ export function createSpreadsheetParser(
         );
         worker.on('error', failed);
         worker.once('close', failed);
+        signal?.addEventListener('abort', failed, { once: true });
         worker.once('message', (reply: SpreadsheetReply) => {
           if (performance.now() >= deadline) {
             void finish(new SpreadsheetLimitError());
@@ -83,6 +91,13 @@ export function createSpreadsheetParser(
             void finish(undefined, reply.text);
           }
         });
+        if (typeof filePath !== 'string') {
+          try {
+            worker.send(filePath);
+          } catch {
+            failed();
+          }
+        }
       });
     } finally {
       active--;
@@ -92,15 +107,27 @@ export function createSpreadsheetParser(
 
 let parser: ReturnType<typeof createSpreadsheetParser> | undefined;
 
-export function spreadsheetToText(
-  file: Pick<Express.Multer.File, 'path'>,
-  configured?: Partial<SpreadsheetParsing>,
-): Promise<string> {
+function sharedParser() {
   parser ??= createSpreadsheetParser(
     path.join(
       path.dirname(require.resolve('@librechat/api')),
       'files/documents/spreadsheet-worker.cjs',
     ),
   );
-  return parser(file.path, configured);
+  return parser;
+}
+
+export function spreadsheetToText(
+  file: Pick<Express.Multer.File, 'path'>,
+  configured?: Partial<SpreadsheetParsing>,
+): Promise<string> {
+  return sharedParser()(file.path, configured);
+}
+
+export function queryTable(
+  job: TableJob,
+  configured?: Partial<SpreadsheetParsing>,
+  signal?: AbortSignal,
+): Promise<string> {
+  return sharedParser()(job, configured, signal);
 }

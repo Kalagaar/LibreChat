@@ -82,6 +82,7 @@ import type { CheckAccessParams } from '../middleware/access';
 import type { GetProjectFiles } from '../projects/resources';
 import type { CodeContextEntry } from '~/files/code/priming';
 import type { MCPToolAlias } from '~/tools/classification';
+import type { ChatTableReader } from './chat/tableReader';
 import type { CodeExecutionContext } from './execution';
 import type { AgentExecutionContext } from './runtime';
 import type { ParsedServerConfig } from '~/mcp/types';
@@ -943,6 +944,7 @@ export type AgentEndpointOption = Partial<Omit<TEndpointOption, 'endpoint'>> & {
  * Matches the CJS signature from api/server/services/Endpoints/agents/agent.js
  */
 export interface InitializeAgentParams {
+  tableReader?: ChatTableReader;
   /** Cancellation signal owned by the run performing initialization. */
   signal?: AbortSignal;
   /** Explicit transport-free execution state. */
@@ -1888,6 +1890,13 @@ export async function initializeAgent(
    * excluded from delivery, and a sandbox or search call still needs its inputs, so
    * that lookup runs whichever way the setting is configured. */
   const wantsCodeFiles = toolResourceSet.has(EToolResources.execute_code);
+  const tableReader =
+    isInitialAgent &&
+    !wantsCodeFiles &&
+    !authorizedRunFiles &&
+    params.tableReader?.configure(agent.id, deliveryRouting)
+      ? params.tableReader
+      : undefined;
   const wantsSearchFiles = toolResourceSet.has(EToolResources.file_search);
   const fileConsumers: TurnFileConsumers = {
     executeCode: wantsCodeFiles,
@@ -2186,6 +2195,11 @@ export async function initializeAgent(
     const requestUsageFileIds = new Set(
       (authorizedRunFiles ?? requestUsageFiles).map((file) => file.file_id),
     );
+    if (tableReader) {
+      currentFiles = currentFiles.map((file) =>
+        requestUsageFileIds.has(file.file_id) ? tableReader.compact(file as IMongoFile) : file,
+      );
+    }
     assertAgentAttachmentLimits({
       attachments: currentFiles.filter(
         (file) => requestUsageFileIds.has(file.file_id) && isModelBoundAttachmentFile(file),
@@ -2913,6 +2927,16 @@ export async function initializeAgent(
     if (backgroundResult.backgroundToolNames.length > 0) {
       backgroundToolNames = backgroundResult.backgroundToolNames;
     }
+  }
+
+  if (tableReader) {
+    const def = tableReader.definition;
+    if (toolRegistry?.has(def.name) || toolDefinitions?.some((t) => t.name === def.name)) {
+      throw new Error('Duplicate attachment reader tool');
+    }
+    toolRegistry ??= new Map();
+    toolRegistry.set(def.name, def);
+    toolDefinitions = [...(toolDefinitions ?? []), def];
   }
 
   /** Check for tool presence from either full instances or definitions (event-driven mode) */

@@ -181,6 +181,7 @@ export { requestRun } from './chat/run';
 export { prepareSubagents } from './chat/subagents';
 export { setUpSubagents } from './subagents/run';
 export { createChatTools } from './chat/tools';
+export { createChatTableReader, compactTurnTables } from './chat/tableReader';
 export { prepareChatRun } from './chat/prepare';
 export { runUnderGrant } from './chat/grant';
 export type { ChatRun, ChatRunDeps, PreparedChatRun } from './chat/prepare';

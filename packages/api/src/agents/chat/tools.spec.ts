@@ -4,6 +4,7 @@ import type { InitializedAgent } from '~/agents/initialize';
 import type { TurnScope } from '~/agents/scope';
 import { user, config, makeAgent, makeConfig } from './__tests__/helpers/agents';
 import { makeRunFiles } from './__tests__/helpers/host';
+import { createChatTableReader } from './tableReader';
 import { createChatTools } from './tools';
 
 const toolEndData: ToolEndCallbackData = {
@@ -76,6 +77,30 @@ function setup() {
 }
 
 describe('createChatTools', () => {
+  it('only dispatches table queries through the primary agent registry', async () => {
+    const { tools, deps, bind } = setup();
+    await bind();
+    const agent = makeAgent('agent_primary');
+    const reader = createChatTableReader({
+      req: {
+        user,
+        config: { ...config, spreadsheetParsing: { tabularReaderEndpoints: ['openAI'] } },
+      },
+      getFiles: jest.fn(),
+      getStrategyFunctions: jest.fn(),
+    })!;
+    reader.configure(agent.id, makeConfig(agent).deliveryRouting);
+    deps.tableReader = reader;
+    tools.agentToolContexts.set(agent.id, { agent, toolDefinitions: [reader.definition] });
+    const result = await tools.toolExecuteOptions.loadTools([reader.definition.name], agent.id);
+    expect(result.loadedTools[0]?.name).toBe(reader.definition.name);
+    expect(await result.loadedTools[0].invoke({ op: 'list' })).toBe('[]');
+    expect(deps.loadForExecution).not.toHaveBeenCalled();
+    tools.agentToolContexts.set('child', { agent: makeAgent('child'), toolDefinitions: [] });
+    const child = await tools.toolExecuteOptions.loadTools([reader.definition.name], 'child');
+    expect(child.loadedTools).toHaveLength(0);
+  });
+
   it('loads tools with the request body as it is when the tool runs', async () => {
     const { tools, deps, state, loaded, bind } = setup();
     await bind();

@@ -10,6 +10,7 @@ const {
   getReferencedQuotes,
   imageAreaMessageFields,
   applyTurnDelivery,
+  compactTurnTables,
   encodeAndFormatAudios,
   encodeAndFormatVideos,
   getTransactionsConfig,
@@ -1786,10 +1787,13 @@ class BaseClient {
 
   /** The turn's view of stored records, applied before admission at every load. */
   resolveTurnAttachments(files, fileConsumers = this.options.agent?.fileConsumers) {
-    return applyTurnDelivery(files, {
-      routing: this.options.agent?.deliveryRouting,
-      consumers: fileConsumers,
-    });
+    return compactTurnTables(
+      applyTurnDelivery(files, {
+        routing: this.options.agent?.deliveryRouting,
+        consumers: fileConsumers,
+      }),
+      this.options.tableReader,
+    );
   }
 
   getAttachmentDeliveryPath(file, fileConsumers = this.options.agent?.fileConsumers) {

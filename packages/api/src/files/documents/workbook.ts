@@ -31,6 +31,18 @@ export function workbookToText(
   sheetUtils: typeof utils,
   formatNumber: (format: NumberFormat, value: number, options: { date1904: boolean }) => string,
 ): string {
+  prepareWorkbook(workbook, sheetUtils, formatNumber);
+  return workbook.SheetNames.map(
+    (name) => `${name}:\n${sheetUtils.sheet_to_csv(workbook.Sheets[name])}\n`,
+  ).join('');
+}
+
+/** Both consumers inspect the same trimmed ranges under the same budgets. */
+export function prepareWorkbook(
+  workbook: WorkBook,
+  sheetUtils: typeof utils,
+  formatNumber: (format: NumberFormat, value: number, options: { date1904: boolean }) => string,
+): void {
   if (workbook.SheetNames.length > SPREADSHEET_LIMITS.sheets) {
     throw new SpreadsheetLimitError();
   }
@@ -94,8 +106,4 @@ export function workbookToText(
       }
     }
   }
-
-  return workbook.SheetNames.map(
-    (name) => `${name}:\n${sheetUtils.sheet_to_csv(workbook.Sheets[name])}\n`,
-  ).join('');
 }

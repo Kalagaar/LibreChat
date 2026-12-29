@@ -23,6 +23,7 @@ import type { ToolBatchLoader } from '~/protection/calculator';
 import type { RunFileToolContext } from '~/agents/files/host';
 import type { InitializedAgent } from '~/agents/initialize';
 import type { SubagentCodeRouting } from '~/code/targets';
+import type { ChatTableReader } from './tableReader';
 import type { TurnScope } from '~/agents/scope';
 import { scheduleExecution } from '~/schedules/authorization/subject';
 import { createGeneratedFileQueue } from '~/files/provision/callback';
@@ -77,6 +78,7 @@ export interface ChatToolsRun<TToolContext extends ChatToolContext> {
 
 /** What `api/` binds: its CommonJS services, and the two fields `request.js` writes after setup. */
 export interface ChatToolsDeps<TToolContext extends ChatToolContext> {
+  tableReader?: ChatTableReader;
   createArtifactToolEnd: (queueGeneratedFile: GeneratedFileQueue) => ToolEndCallback;
   loadForExecution: (load: ChatToolLoad) => ReturnType<ToolBatchLoader>;
   /** Narrows a loaded batch to what the executing agent may run (`skillDeps.js`). */
@@ -292,11 +294,19 @@ export function createChatTools<TToolContext extends ChatToolContext>(
       getFileSession: (agentId, executionContext) =>
         requireRunFiles().getCodeExecutionContext(agentId ?? '', executionContext),
       load: async (batch) => {
-        const result = await deps.loadForExecution({
-          ...batch,
-          signal: batch.signal ?? signal,
-          requestBody: run.requestBody(),
-        });
+        const load = (toolNames: string[]) =>
+          deps.loadForExecution({
+            ...batch,
+            toolNames,
+            signal: batch.signal ?? signal,
+            requestBody: run.requestBody(),
+          });
+        const result = await (deps.tableReader?.load(
+          batch.agent?.id,
+          batch.toolNames,
+          load,
+          batch.signal,
+        ) ?? load(batch.toolNames));
         logger.debug(`[ON_TOOL_EXECUTE] loaded ${result.loadedTools?.length ?? 0} tools`);
         return result;
       },

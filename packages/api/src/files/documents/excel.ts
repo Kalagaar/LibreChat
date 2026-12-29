@@ -12,6 +12,12 @@ export async function readSpreadsheet(filePath: string): Promise<string> {
     throw new SpreadsheetLimitError();
   }
   const data = await readFile(filePath);
+  const workbook = await parseSpreadsheetBytes(data);
+  return workbookToText(workbook, utils, SSF.format);
+}
+
+/** Only called inside a resource-limited parser process. */
+export async function parseSpreadsheetBytes(data: Buffer): Promise<ReturnType<typeof read>> {
   if (data.length > SPREADSHEET_LIMITS.inputBytes) throw new SpreadsheetLimitError();
   let preserveDisplayText = false;
   if (data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b) {
@@ -37,12 +43,11 @@ export async function readSpreadsheet(filePath: string): Promise<string> {
     );
   }
   // ODS stores display text in XML. Excel formatting stays deferred and budgeted.
-  const workbook = read(data, {
+  return read(data, {
     type: 'buffer',
     cellText: preserveDisplayText,
     cellNF: true,
     cellHTML: false,
     dense: false,
   });
-  return workbookToText(workbook, utils, SSF.format);
 }
